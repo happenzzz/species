@@ -1,0 +1,658 @@
+# Build v4 with multiple-choice quiz mode and fixes (using the 60-species dataset)
+content = r"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>생물분류체계 시뮬레이터 · 확장판 v4 (60종 · 객관식 퀴즈)</title>
+<style>
+  :root{
+    --bg:#eefcf0; --panel:#ffffff; --ink:#0f172a; --muted:#5b6870;
+    --accent:#16a34a; --chip:#e6f7ea; --chip-b:#b6ebc5; --line:#e6eee8;
+    --animal:#fde68a; --plant:#bbf7d0; --fungi:#fecaca; --other:#e5e7eb;
+    --ok:#22c55e; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  header{
+    padding:22px 20px 18px;
+    background: radial-gradient(1200px 300px at 10% -80%, #d1fae5 0%, transparent 60%),
+                radial-gradient(1000px 240px at 90% -80%, #bbf7d0 0%, transparent 60%);
+    border-bottom:1px solid var(--line);
+  }
+  h1{margin:0 0 6px 0;font-size:24px;font-weight:800;letter-spacing:.3px}
+  .sub{color:var(--muted);font-size:13px}
+  .wrap{display:grid;grid-template-columns:320px 1fr 360px;gap:16px;padding:16px;align-items:start}
+  .card{background:var(--panel);border-radius:16px;padding:14px;box-shadow:0 6px 22px rgba(0,0,0,.06);border:1px solid var(--line)}
+  .card h3{margin:0 0 10px 0;font-size:16px}
+  .filters .group{margin-bottom:8px}
+  .filters details{margin-top:6px}
+  .filters .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--chip-b);font-size:13px;cursor:pointer;user-select:none;transition:.15s}
+  .chip:hover{transform:translateY(-1px)}
+  .chip input{appearance:none;width:14px;height:14px;border-radius:3px;border:1px solid #9bd6ab;display:inline-block;background:#fff;position:relative}
+  .chip input:checked{background:#22c55e;border-color:#22c55e}
+  .chip input:checked::after{content:"";position:absolute;inset:2px;background:#fff}
+  .btn{border:0;background:#f1f5f3;border:1px solid var(--line);padding:8px 12px;border-radius:10px;cursor:pointer}
+  .btn.accent{background:var(--accent);color:#fff;border-color:#0e8a3b}
+  .list-head{display:flex;gap:10px;align-items:center}
+  .list-head input[type="search"]{flex:1;padding:10px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px}
+  .count{font-size:12px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:10px}
+  .item{position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;transition:.18s;overflow:hidden}
+  .item:hover{box-shadow:0 10px 24px rgba(0,0,0,.08);transform:translateY(-2px)}
+  .item .nm{font-weight:800;margin-bottom:2px;display:flex;align-items:center;gap:6px}
+  .item .latin{font-style:italic;color:#355;font-size:13px}
+  .tagrow{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .pill{font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid var(--line);background:#f8fafc}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid var(--line)}
+  .badge.animal{background:var(--animal)}
+  .badge.plant{background:var(--plant)}
+  .badge.fungi{background:var(--fungi)}
+  .badge.other{background:var(--other)}
+  .tip{position:absolute;left:10px;right:10px;bottom:10px;display:none;background:#064e3b;opacity:.96;color:#fff;border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.25}
+  .item:hover .tip{display:block}
+  .tabs{display:flex;gap:8px;margin:12px 16px 8px}
+  .tabbtn{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .tabbtn.active{background:#d6f5de;border-color:#98e4ae;font-weight:700}
+  .hidden{display:none}
+  .kv{display:grid;grid-template-columns:1fr;gap:8px}
+  .kv .row{background:#f8fbf9;border:1px dashed var(--line);border-radius:12px;padding:9px 12px}
+  .kv .row .ttl{font-size:13px;color:#275}
+  .kv .row .val{font-size:15px}
+  .summary{font-size:12px;color:var(--muted)}
+  footer{padding:16px;text-align:center;color:var(--muted);font-size:12px}
+  @media (max-width: 1100px){.wrap{grid-template-columns:1fr}}
+  .toolbar{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{padding:6px 10px;border:0;background:#fff;cursor:pointer}
+  .seg button.active{background:#e7f9ee;font-weight:700}
+
+  /* Quiz choices */
+  .choices{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}
+  .choice{display:flex;align-items:center;gap:10px; padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  .choice .num{font-weight:800;min-width:38px;text-align:center;border-right:1px dashed var(--line);padding-right:10px}
+  .choice.correct{border-color:var(--ok);box-shadow:0 0 0 3px rgba(34,197,94,.15)}
+  .choice.wrong{border-color:var(--bad);box-shadow:0 0 0 3px rgba(239,68,68,.15)}
+  .choice[aria-disabled="true"]{opacity:.65;cursor:not-allowed}
+</style>
+</head>
+<body>
+  <header>
+    <h1>생물분류체계 시뮬레이터</h1>
+    <div class="sub">초등 4학년 수준 · 탐구/키/퀴즈 · <b>60종</b> 데이터 · 객관식 퀴즈</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tabbtn active" data-tab="explore">탐구 모드</button>
+    <button class="tabbtn" data-tab="key">분류 키 모드</button>
+    <button class="tabbtn" data-tab="quiz">퀴즈 모드</button>
+  </div>
+
+  <section id="explore" class="wrap">
+    <aside class="card filters">
+      <h3>특성(형질) 필터</h3>
+      <div class="group"><div class="chips" id="chips-basic"></div></div>
+      <details>
+        <summary class="btn" style="margin:6px 0 8px">고급특성 보기</summary>
+        <div class="group"><div class="chips" id="chips-advanced"></div></div>
+      </details>
+      <div class="toolbar">
+        <button id="resetBtn" class="btn">초기화</button>
+        <div class="seg" aria-label="카드 밀도 토글">
+          <button id="denseOff" class="active">보통</button>
+          <button id="denseOn">조밀</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="card">
+      <div class="list-head">
+        <h3 style="margin:0">생물 목록 <span id="count" class="count"></span></h3>
+        <input id="search" type="search" placeholder="이름 검색 (예: 무당벌레, 거미, Bamboo, Homo)" />
+        <button id="clearSearch" class="btn" aria-label="검색어 지우기">지우기</button>
+      </div>
+      <div id="grid" class="grid" aria-live="polite"></div>
+      <div class="summary" id="filterSummary" style="margin-top:10px"></div>
+    </main>
+
+    <aside class="card">
+      <h3>분류 체계</h3>
+      <div class="kv" id="taxonomy">
+        <div class="summary">왼쪽 목록에서 생물을 선택하시면, 계통 단계가 나타납니다.</div>
+      </div>
+      <hr style="margin:12px 0;border:none;border-top:1px dashed var(--line)">
+      <div class="summary"><strong>현재 필터 요약</strong><br/><span id="selTags">없음</span></div>
+    </aside>
+  </section>
+
+  <section id="key" class="wrap hidden">
+    <div class="card" style="grid-column:1/-1">
+      <h3>분류 키 모드(간단)</h3>
+      <p>질문에 체크해 후보를 좁혀 보세요. (체크 조합 = AND 필터)</p>
+      <div class="chips" id="key-steps"></div>
+      <div id="key-results" class="grid" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <section id="quiz" class="wrap hidden">
+    <div class="card" style="grid-column:1/-1">
+      <h3>퀴즈 모드(객관식)</h3>
+      <p id="quiz-q">버튼을 눌러 문제를 시작하세요.</p>
+      <div id="choices" class="choices"></div>
+      <div class="toolbar" style="margin-top:8px">
+        <button class="btn accent" id="quiz-next">다음 문제</button>
+        <span id="quiz-score" class="summary" aria-live="polite" style="margin-left:8px"></span>
+      </div>
+      <div id="quiz-feedback" class="summary" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <footer>© 교사용 교육 시뮬레이터 · 데이터는 교육 목적상 단순화되어 실제 분류와 다를 수 있습니다.</footer>
+
+<script>
+/* ---------- 데이터 (60종) ---------- */
+var DATA = [
+  // 곤충 10
+  bio("꿀벌","Honey bee","Animalia","Arthropoda","Insecta","Hymenoptera","Apidae","벌과","Apis","mellifera",
+      "꽃의 꿀과 꽃가루를 모아 벌집을 이루며 사회생활을 합니다.","곤충","무척추동물","육상","날개","완전변태"),
+  bio("왕나비","Monarch butterfly","Animalia","Arthropoda","Insecta","Lepidoptera","Nymphalidae",null,"Danaus","plexippus",
+      "장거리 이동으로 유명한 나비입니다.","곤충","무척추동물","육상","날개","완전변태"),
+  bio("왕잠자리","Emperor dragonfly","Animalia","Arthropoda","Insecta","Odonata","Aeshnidae",null,"Anax","parthenope",
+      "수서 유생→성충 비행의 생활사를 가집니다.","곤충","무척추동물","양서형 생활사","날개","불완전변태"),
+  bio("사마귀","Praying mantis","Animalia","Arthropoda","Insecta","Mantodea","Mantidae",null,"Mantis","religiosa",
+      "앞다리가 낫처럼 발달해 다른 곤충을 포획합니다.","곤충","무척추동물","육상","날개","불완전변태"),
+  bio("메뚜기","Migratory locust","Animalia","Arthropoda","Insecta","Orthoptera","Acrididae",null,"Locusta","migratoria",
+      "강한 뒷다리로 뛰며, 초식을 합니다.","곤충","무척추동물","육상","날개","불완전변태"),
+  bio("검은집개미","Black garden ant","Animalia","Arthropoda","Insecta","Hymenoptera","Formicidae","개미과","Lasius","niger",
+      "사회성 곤충입니다.","곤충","무척추동물","육상"),
+  bio("칠성무당벌레","Seven-spot ladybird","Animalia","Arthropoda","Insecta","Coleoptera","Coccinellidae",null,"Coccinella","septempunctata",
+      "작은 해충을 잡아먹는 유용한 딱정벌레입니다.","곤충","무척추동물","육상","날개","완전변태"),
+  bio("참매미","Giant cicada","Animalia","Arthropoda","Insecta","Hemiptera","Cicadidae",null,"Cryptotympana","atrata",
+      "여름철 특유의 우는소리로 잘 알려진 매미입니다.","곤충","무척추동물","육상","날개","불완전변태"),
+  bio("집모기","Common house mosquito","Animalia","Arthropoda","Insecta","Diptera","Culicidae",null,"Culex","pipiens",
+      "물가 주변에 서식합니다.","곤충","무척추동물","양서형 생활사","날개","완전변태"),
+  bio("장수풍뎅이","Japanese rhinoceros beetle","Animalia","Arthropoda","Insecta","Coleoptera","Scarabaeidae",null,"Trypoxylus","dichotomus",
+      "수컷의 큰 뿔이 특징입니다.","곤충","무척추동물","육상","날개","완전변태"),
+
+  // 갑각·연체·해양 무척추 12
+  bio("참게","Chinese mitten crab","Animalia","Arthropoda","Malacostraca","Decapoda","Varunidae",null,"Eriocheir","sinensis",
+      "강과 바다를 오가며 생활합니다.","갑각류","무척추동물","수생"),
+  bio("소라게","Hermit crab","Animalia","Arthropoda","Malacostraca","Decapoda","Coenobitidae",null,"Coenobita","clypeatus",
+      "빈 껍데기를 집처럼 이용합니다.","갑각류","무척추동물","육상"),
+  bio("바지락","Manila clam","Animalia","Mollusca","Bivalvia","Venerida","Veneridae",null,"Ruditapes","philippinarum",
+      "모래 속에 삽니다.","연체동물","무척추동물","수생"),
+  bio("민달팽이","Grey field slug","Animalia","Mollusca","Gastropoda","Stylommatophora","Agriolimacidae",null,"Deroceras","reticulatum",
+      "껍질이 퇴화한 달팽이류입니다.","연체동물","무척추동물","육상"),
+  bio("불가사리","Northern Pacific seastar","Animalia","Echinodermata","Asteroidea","Forcipulatida","Asteriidae",null,"Asterias","amurensis",
+      "재생 능력이 뛰어납니다.","극피동물","무척추동물","수생"),
+  bio("해파리","Moon jelly","Animalia","Cnidaria","Scyphozoa","Semaeostomeae","Ulmaridae",null,"Aurelia","aurita",
+      "촉수에 자포가 있습니다.","자포동물","무척추동물","수생"),
+  bio("해면","Bath sponge","Animalia","Porifera","Demospongiae","Dictyoceratida","Spongiidae",null,"Spongia","officinalis",
+      "몸에 구멍이 많습니다.","해면동물","무척추동물","수생"),
+  bio("대하","Giant tiger prawn","Animalia","Arthropoda","Malacostraca","Decapoda","Penaeidae",null,"Penaeus","monodon",
+      "큰 새우류입니다.","갑각류","무척추동물","수생"),
+  bio("쥐며느리","Pill woodlouse","Animalia","Arthropoda","Malacostraca","Isopoda","Armadillidiidae",null,"Armadillidium","vulgare",
+      "위험할 때 몸을 동그랗게 말 수 있습니다.","갑각류","무척추동물","육상"),
+  bio("문어","Common octopus","Animalia","Mollusca","Cephalopoda","Octopoda","Octopodidae",null,"Octopus","vulgaris",
+      "팔 8개를 가진 두족류입니다.","연체동물","무척추동물","수생"),
+  bio("오징어","Japanese flying squid","Animalia","Mollusca","Cephalopoda","Oegopsida","Ommastrephidae",null,"Todarodes","pacificus",
+      "먹물 분사를 합니다.","연체동물","무척추동물","수생"),
+  bio("달팽이","Roman snail","Animalia","Mollusca","Gastropoda","Stylommatophora","Helicidae",null,"Helix","pomatia",
+      "단단한 껍질을 지닌 육지 달팽이입니다.","연체동물","무척추동물","육상"),
+  bio("보라성게","Purple sea urchin","Animalia","Echinodermata","Echinoidea","Camarodonta","Parechinidae",null,"Paracentrotus","lividus",
+      "가시로 몸을 보호합니다.","극피동물","무척추동물","수생"),
+  bio("해삼","Japanese sea cucumber","Animalia","Echinodermata","Holothuroidea","Aspidochirotida","Stichopodidae",null,"Apostichopus","japonicus",
+      "모래와 유기물을 빨아들입니다.","극피동물","무척추동물","수생"),
+  bio("말미잘","Beadlet anemone","Animalia","Cnidaria","Anthozoa","Actiniaria","Actiniidae",null,"Actinia","equina",
+      "바위에 붙어사는 꽃같은 동물입니다.","자포동물","무척추동물","수생"),
+  bio("산호","Staghorn coral","Animalia","Cnidaria","Anthozoa","Scleractinia","Acroporidae",null,"Acropora","millepora",
+      "석회질 골격으로 군체를 이룹니다.","자포동물","무척추동물","수생"),
+
+  // 거미·다지 8
+  bio("무당거미","Wasp spider","Animalia","Arthropoda","Arachnida","Araneae","Araneidae","왕거미과","Argiope","bruennichi",
+      "노란 줄무늬와 X자 거미줄 장식을 만듭니다.","거미류","무척추동물","육상"),
+  bio("황전갈","Chinese scorpion","Animalia","Arthropoda","Arachnida","Scorpiones","Buthidae","전갈과","Mesobuthus","martensii",
+      "꼬리 끝 독침과 집게를 가집니다.","거미류","무척추동물","육상"),
+  bio("늑대거미","Wolf spider","Animalia","Arthropoda","Arachnida","Araneae","Lycosidae",null,"Pardosa","astrigera",
+      "빠르게 달리며 사냥합니다.","거미류","무척추동물","육상"),
+  bio("참진드기","Asian longhorned tick","Animalia","Arthropoda","Arachnida","Ixodida","Ixodidae",null,"Haemaphysalis","longicornis",
+      "작고 평평하며 피부에 붙습니다.","거미류","무척추동물","육상"),
+  bio("아시아왕지네","Vietnamese centipede","Animalia","Arthropoda","Chilopoda","Scolopendromorpha","Scolopendridae","지네과","Scolopendra","subspinipes",
+      "빠르게 움직이는 포식자입니다.","다지류","무척추동물","육상"),
+  bio("줄다리노래기","Greenhouse millipede","Animalia","Arthropoda","Diplopoda","Polydesmida","Paradoxosomatidae","노래기과","Oxidus","gracilis",
+      "마디마다 다리가 두 쌍씩 있습니다.","다지류","무척추동물","육상"),
+  bio("돌틈지네","Stone centipede","Animalia","Arthropoda","Chilopoda","Lithobiomorpha","Lithobiidae",null,"Lithobius","forficatus",
+      "작고 민첩하며 돌틈에서 발견됩니다.","다지류","무척추동물","육상"),
+  bio("거대노래기","Giant millipede","Animalia","Arthropoda","Diplopoda","Spirobolida","Spirobolidae",null,"Narceus","americanus",
+      "큰 몸마디를 가진 노래기류입니다.","다지류","무척추동물","육상"),
+
+  // 척추동물 14
+  bio("붕어","Crucian carp","Animalia","Chordata","Actinopterygii","Cypriniformes","Cyprinidae",null,"Carassius","auratus",
+      "민물에 사는 대표적인 어류입니다.","척추동물","어류","수생"),
+  bio("송사리","Medaka","Animalia","Chordata","Actinopterygii","Beloniformes","Adrianichthyidae",null,"Oryzias","latipes",
+      "작고 투명한 알을 낳는 민물고기입니다.","척추동물","어류","수생"),
+  bio("한국도롱뇽","Korean salamander","Animalia","Chordata","Amphibia","Caudata","Hynobiidae",null,"Hynobius","leechii",
+      "촉촉한 육상과 얕은 물가를 오가며 삽니다.","척추동물","양서류","양서형 생활사"),
+  bio("청개구리","Japanese tree frog","Animalia","Chordata","Amphibia","Anura","Hylidae",null,"Dryophytes","japonicus",
+      "흡반이 발달해 나뭇잎에 잘 붙습니다.","척추동물","양서류","양서형 생활사"),
+  bio("참개구리","Korean brown frog","Animalia","Chordata","Amphibia","Anura","Ranidae",null,"Rana","coreana",
+      "알→올챙이→성체로 변합니다.","척추동물","양서류","양서형 생활사"),
+  bio("도마뱀","Amur grass lizard","Animalia","Chordata","Reptilia","Squamata","Lacertidae",null,"Takydromus","amurensis",
+      "비늘이 있습니다.","척추동물","파충류","육상"),
+  bio("남생이","Reeves' turtle","Animalia","Chordata","Reptilia","Testudines","Geoemydidae",null,"Mauremys","reevesii",
+      "민물 거북류입니다.","척추동물","파충류","수생"),
+  bio("비둘기","Rock pigeon","Animalia","Chordata","Aves","Columbiformes","Columbidae",null,"Columba","livia",
+      "날개로 날며 부리가 단단합니다.","척추동물","조류","육상","날개"),
+  bio("참새","Eurasian tree sparrow","Animalia","Chordata","Aves","Passeriformes","Passeridae",null,"Passer","montanus",
+      "도시와 농촌 어디서나 흔합니다.","척추동물","조류","육상","날개"),
+  bio("까치","Eurasian magpie","Animalia","Chordata","Aves","Passeriformes","Corvidae",null,"Pica","pica",
+      "똑똑하고 호기심이 많습니다.","척추동물","조류","육상","날개"),
+  bio("닭","Chicken","Animalia","Chordata","Aves","Galliformes","Phasianidae",null,"Gallus","gallus",
+      "사육되는 가금류입니다.","척추동물","조류","육상"),
+  bio("개","Dog","Animalia","Chordata","Mammalia","Carnivora","Canidae",null,"Canis","lupus familiaris",
+      "대표적 반려동물입니다.","척추동물","포유류","육상"),
+  bio("고양이","Cat","Animalia","Chordata","Mammalia","Carnivora","Felidae",null,"Felis","catus",
+      "귀가 예민합니다.","척추동물","포유류","육상"),
+  bio("다람쥐","Eurasian red squirrel","Animalia","Chordata","Mammalia","Rodentia","Sciuridae",null,"Sciurus","vulgaris",
+      "나무 위를 민첩하게 오르내립니다.","척추동물","포유류","육상"),
+  bio("박쥐","Greater horseshoe bat","Animalia","Chordata","Mammalia","Chiroptera","Rhinolophidae",null,"Rhinolophus","ferrumequinum",
+      "초음파로 먹이를 탐지합니다.","척추동물","포유류","육상","날개"),
+  bio("돌고래","Bottlenose dolphin","Animalia","Chordata","Mammalia","Cetacea","Delphinidae",null,"Tursiops","truncatus",
+      "지능이 높은 해양 포유류입니다.","척추동물","포유류","수생"),
+
+  // 식물·선태·양치·겉씨 12 + 대나무
+  bio("벼","Rice plant","Plantae","Tracheophyta","Liliopsida","Poales","Poaceae","화본과","Oryza","sativa",
+      "대표적인 곡류입니다.","식물","속씨식물","외떡잎"),
+  bio("민들레","Common dandelion","Plantae","Tracheophyta","Magnoliopsida","Asterales","Asteraceae","국화과","Taraxacum","officinale",
+      "깃털 같은 씨앗이 바람에 날아갑니다.","식물","속씨식물","쌍떡잎"),
+  bio("장미","Rugosa rose","Plantae","Tracheophyta","Magnoliopsida","Rosales","Rosaceae","장미과","Rosa","rugosa",
+      "가시가 있으며 향기가 납니다.","식물","속씨식물","쌍떡잎"),
+  bio("참나무","Oak (English oak)","Plantae","Tracheophyta","Magnoliopsida","Fagales","Fagaceae","참나무과","Quercus","robur",
+      "도토리가 열립니다.","식물","속씨식물","쌍떡잎"),
+  bio("소나무","Japanese red pine","Plantae","Pinophyta","Pinopsida","Pinales","Pinaceae","소나무과","Pinus","densiflora",
+      "겉씨식물입니다.","식물","겉씨식물"),
+  bio("은행나무","Ginkgo","Plantae","Ginkgophyta","Ginkgoopsida","Ginkgoales","Ginkgoaceae","은행나무과","Ginkgo","biloba",
+      "수/암이 나뉩니다.","식물","겉씨식물"),
+  bio("고사리","Bracken fern","Plantae","Polypodiophyta","Polypodiopsida","Polypodiales","Dennstaedtiaceae",null,"Pteridium","aquilinum",
+      "포자로 번식합니다.","식물","양치식물"),
+  bio("참이끼","Cypress-leaved plait-moss","Plantae","Bryophyta","Bryopsida","Hypnales","Hypnaceae",null,"Hypnum","cupressiforme",
+      "관다발이 없습니다.","식물","선태식물"),
+  bio("선인장","Saguaro cactus","Plantae","Tracheophyta","Magnoliopsida","Caryophyllales","Cactaceae","선인장과","Carnegiea","gigantea",
+      "줄기에 수분을 저장합니다.","식물","속씨식물","쌍떡잎"),
+  bio("해바라기","Sunflower","Plantae","Tracheophyta","Magnoliopsida","Asterales","Asteraceae","국화과","Helianthus","annuus",
+      "해를 따라 고개를 돌립니다.","식물","속씨식물","쌍떡잎"),
+  bio("튤립","Tulip","Plantae","Tracheophyta","Liliopsida","Liliales","Liliaceae","백합과","Tulipa","gesneriana",
+      "알뿌리에서 자랍니다.","식물","속씨식물","외떡잎"),
+  bio("단풍나무","Japanese maple","Plantae","Tracheophyta","Magnoliopsida","Sapindales","Sapindaceae",null,"Acer","palmatum",
+      "가을 단풍이 아름답습니다.","식물","속씨식물","쌍떡잎"),
+  bio("대나무","Moso bamboo","Plantae","Tracheophyta","Liliopsida","Poales","Poaceae","화본과","Phyllostachys","edulis",
+      "나무처럼 보이지만 외떡잎 식물입니다.","식물","속씨식물","외떡잎"),
+
+  // 균류 6
+  bio("표고버섯","Shiitake","Fungi","Basidiomycota","Agaricomycetes","Agaricales","Omphalotaceae",null,"Lentinula","edodes",
+      "식용 버섯입니다.","균류"),
+  bio("빵곰팡이","Bread mold","Fungi","Mucoromycota","Mucoromycetes","Mucorales","Mucoraceae",null,"Rhizopus","stolonifer",
+      "포자낭이 자랍니다.","균류"),
+  bio("느타리버섯","Oyster mushroom","Fungi","Basidiomycota","Agaricomycetes","Agaricales","Pleurotaceae",null,"Pleurotus","ostreatus",
+      "목재에서 자주 자랍니다.","균류"),
+  bio("효모","Baker's yeast","Fungi","Ascomycota","Saccharomycetes","Saccharomycetales","Saccharomycetaceae",null,"Saccharomyces","cerevisiae",
+      "빵 발효에 쓰입니다.","균류"),
+  bio("누룩곰팡이","Koji mold","Fungi","Ascomycota","Eurotiomycetes","Eurotiales","Trichocomaceae",null,"Aspergillus","oryzae",
+      "된장·간장 발효에 쓰입니다.","균류"),
+  bio("팽이버섯","Enoki","Fungi","Basidiomycota","Agaricomycetes","Agaricales","Physalacriaceae",null,"Flammulina","velutipes",
+      "가늘고 긴 갓이 특징입니다.","균류")
+];
+
+function bio(koname,enname,kingdom,phylum,clazz,order,family,familyKo,genus,species,desc){
+  var tags = Array.prototype.slice.call(arguments,11);
+  return { name_ko: koname, name_en: enname, domain: "Eukarya", kingdom, phylum, classis: clazz, order, family: family||"", family_ko: familyKo, genus, species, desc, tags };
+}
+
+/* ---------- 레이블(한·영) ---------- */
+var LABEL = { domain:"역 (Domain)", kingdom:"계 (Kingdom)", phylum:"문 (Phylum)", classis:"강 (Class)", order:"목 (Order)", family:"과 (Family)", genus:"속 (Genus)", species:"종 (Species)" };
+
+/* ---------- 필터 정의 ---------- */
+var BASIC_TAGS = ["척추동물","무척추동물","식물","균류"];
+var ADV_TAGS   = ["육상","수생","양서형 생활사","날개",
+                  "곤충","거미류","다지류","갑각류","연체동물","극피동물","자포동물","해면동물",
+                  "어류","양서류","파충류","조류","포유류",
+                  "속씨식물","겉씨식물","양치식물","선태식물","외떡잎","쌍떡잎"];
+
+/* ---------- 상태 ---------- */
+var selectedTags = new Set();
+var searchText = "";
+var dense = false;
+
+/* ---------- DOM 참조 ---------- */
+var chipsBasicEl = document.getElementById("chips-basic");
+var chipsAdvEl   = document.getElementById("chips-advanced");
+var gridEl = document.getElementById("grid");
+var countEl = document.getElementById("count");
+var taxonomyEl = document.getElementById("taxonomy");
+var filterSummaryEl = document.getElementById("filterSummary");
+var selTagsEl = document.getElementById("selTags");
+
+/* ---------- 초기화 ---------- */
+drawChips(BASIC_TAGS, chipsBasicEl);
+drawChips(ADV_TAGS, chipsAdvEl);
+renderList();
+bindCommon();
+
+function drawChips(list, host){
+  host.innerHTML = "";
+  list.forEach(function(tag){
+    var label = document.createElement("label");
+    label.className = "chip";
+    var cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = tag;
+    cb.addEventListener("change", function(){
+      if(cb.checked){ selectedTags.add(tag); } else { selectedTags.delete(tag); }
+      renderList();
+    });
+    var span = document.createElement("span");
+    span.textContent = tag;
+    label.appendChild(cb);
+    label.appendChild(span);
+    host.appendChild(label);
+  });
+}
+
+function renderList(){
+  var filtered = DATA.filter(function(it){
+    var q = searchText.trim().toLowerCase();
+    var okSearch = !q || it.name_ko.toLowerCase().indexOf(q) > -1 || it.name_en.toLowerCase().indexOf(q) > -1 || it.genus.toLowerCase().indexOf(q) > -1;
+    if(!okSearch) return false;
+    var okTag = true;
+    selectedTags.forEach(function(t){ if(it.tags.indexOf(t)===-1) okTag=false; });
+    return okTag;
+  });
+
+  gridEl.innerHTML = "";
+  filtered.forEach(function(it){
+    var card = document.createElement("div");
+    card.className = "item";
+    card.setAttribute("role","button");
+    card.setAttribute("tabindex","0");
+
+    var header = document.createElement("div");
+    header.className = "tagrow";
+    var badge = document.createElement("span");
+    var ktype = it.kingdom;
+    var bcls = "other", btxt="생물";
+    if(ktype==="Animalia"){ bcls="animal"; btxt="동물계"; }
+    if(ktype==="Plantae"){ bcls="plant"; btxt="식물계"; }
+    if(ktype==="Fungi"){ bcls="fungi"; btxt="균계"; }
+    badge.className = "badge "+bcls;
+    badge.textContent = btxt;
+    header.appendChild(badge);
+
+    var nm = document.createElement("div");
+    nm.className = "nm";
+    nm.textContent = it.name_ko + (it.name_en ? " ("+it.name_en+")" : "");
+
+    var latin = document.createElement("div");
+    latin.className = "latin";
+    latin.textContent = it.genus + " " + it.species;
+
+    var tagrow = document.createElement("div");
+    tagrow.className = "tagrow";
+    keyTags(it).forEach(function(t){
+      var p = document.createElement("span"); p.className="pill"; p.textContent = t; tagrow.appendChild(p);
+    });
+
+    var tip = document.createElement("div");
+    tip.className = "tip";
+    tip.textContent = it.desc;
+
+    card.appendChild(header);
+    card.appendChild(nm);
+    card.appendChild(latin);
+    card.appendChild(tagrow);
+    card.appendChild(tip);
+
+    card.addEventListener("click", function(){ showTaxonomy(it); });
+    card.addEventListener("keypress", function(e){ if(e.key==="Enter"){ showTaxonomy(it); } });
+    gridEl.appendChild(card);
+  });
+
+  gridEl.style.gridTemplateColumns = dense ? "repeat(auto-fill,minmax(180px,1fr))" : "repeat(auto-fill,minmax(200px,1fr))";
+  countEl.textContent = filtered.length + "종";
+  filterSummaryEl.textContent = filtered.length===0 ? "조건에 맞는 생물이 없습니다. 필터를 조정해 보세요." : "카드에 마우스를 올리면 상세 설명을 볼 수 있습니다.";
+  selTagsEl.textContent = selectedTags.size ? Array.from(selectedTags).join(", ") : "없음";
+}
+
+function keyTags(it){
+  var pri = [];
+  if(it.kingdom==="Plantae"){ if(it.tags.includes("겉씨식물")) pri.push("겉씨식물"); if(it.tags.includes("속씨식물")) pri.push(it.tags.includes("외떡잎")?"외떡잎":"쌍떡잎"); }
+  if(it.kingdom==="Fungi"){ pri.push("균류"); }
+  if(it.kingdom==="Animalia"){
+    var prio = ["곤충","거미류","다지류","어류","양서류","파충류","조류","포유류","갑각류","연체동물","극피동물","자포동물","해면동물"];
+    for(var i=0;i<prio.length;i++){ if(it.tags.includes(prio[i])){ pri.push(prio[i]); break; } }
+  }
+  if(it.tags.includes("수생")) pri.push("수생");
+  if(it.tags.includes("육상")) pri.push("육상");
+  if(it.tags.includes("양서형 생활사")) pri.push("양서형 생활사");
+  if(it.tags.includes("날개")) pri.push("날개");
+  return pri.slice(0,3);
+}
+
+function showTaxonomy(it){
+  taxonomyEl.innerHTML = "";
+  appendRow(LABEL.domain, it.domain);
+  appendRow(LABEL.kingdom, valWithKo(it.kingdom, koKingdom(it.kingdom)));
+  appendRow(LABEL.phylum , it.phylum);
+  appendRow(LABEL.classis, it.classis);
+  appendRow(LABEL.order  , it.order);
+  appendRow(LABEL.family , familyDisplay(it.family, it.family_ko));
+  appendRow(LABEL.genus  , it.genus + " (속/Genus)");
+  var sp = document.createElement("div");
+  sp.className = "row";
+  var t = document.createElement("div"); t.className="ttl"; t.textContent = LABEL.species;
+  var v = document.createElement("div"); v.className="val";
+  var i = document.createElement("i");
+  i.textContent = it.genus + " " + it.species;
+  v.appendChild(i);
+  v.appendChild(document.createTextNode(" / " + it.name_ko));
+  sp.appendChild(t); sp.appendChild(v);
+  taxonomyEl.appendChild(sp);
+}
+
+function appendRow(title, value){
+  var row = document.createElement("div"); row.className = "row";
+  var ttl = document.createElement("div"); ttl.className = "ttl"; ttl.textContent = title;
+  var val = document.createElement("div"); val.className = "val"; val.textContent = value;
+  row.appendChild(ttl); row.appendChild(val); taxonomyEl.appendChild(row);
+}
+
+function valWithKo(lat, ko){ return ko ? (lat + " / " + ko) : lat; }
+function familyDisplay(fam, famKo){ return (fam||"-") + (famKo ? " / " + famKo : ""); }
+function koKingdom(k){ if(k==="Animalia") return "동물계"; if(k==="Plantae") return "식물계"; if(k==="Fungi") return "균계"; return ""; }
+
+function bindCommon(){
+  document.getElementById("resetBtn").addEventListener("click", function(){
+    selectedTags.clear();
+    Array.prototype.forEach.call(document.querySelectorAll(".filters input[type=checkbox]"), function(cb){ cb.checked=false; });
+    document.getElementById("search").value = "";
+    searchText = "";
+    renderList();
+    taxonomyEl.innerHTML = '<div class="summary">왼쪽 목록에서 생물을 선택하시면, 계통 단계가 나타납니다.</div>';
+  });
+  document.getElementById("search").addEventListener("input", function(e){
+    searchText = e.target.value.toLowerCase();
+    renderList();
+  });
+  document.getElementById("clearSearch").addEventListener("click", function(){
+    document.getElementById("search").value=""; searchText=""; renderList();
+  });
+
+  document.getElementById("denseOn").addEventListener("click", function(){
+    dense = true; this.classList.add("active"); document.getElementById("denseOff").classList.remove("active"); renderList();
+  });
+  document.getElementById("denseOff").addEventListener("click", function(){
+    dense = false; this.classList.add("active"); document.getElementById("denseOn").classList.remove("active"); renderList();
+  });
+
+  var btns = document.querySelectorAll(".tabbtn");
+  btns.forEach(function(b){
+    b.addEventListener("click", function(){
+      btns.forEach(function(x){ x.classList.remove("active"); });
+      b.classList.add("active");
+      document.getElementById("explore").classList.add("hidden");
+      document.getElementById("key").classList.add("hidden");
+      document.getElementById("quiz").classList.add("hidden");
+      var id = b.getAttribute("data-tab");
+      document.getElementById(id).classList.remove("hidden");
+    });
+  });
+
+  buildSimpleKey();
+  setupQuizMCQ();
+}
+
+/* ---------- 간단 분류 키 ---------- */
+function buildSimpleKey(){
+  var qs = [
+    {q:"식물인가요?", tag:"식물"},
+    {q:"균류인가요?", tag:"균류"},
+    {q:"척추동물인가요?", tag:"척추동물"},
+    {q:"곤충인가요?", tag:"곤충"},
+    {q:"거미류(거미·전갈·진드기)인가요?", tag:"거미류"},
+    {q:"다지류(지네·노래기)인가요?", tag:"다지류"},
+    {q:"수생(물에서 주로 생활)인가요?", tag:"수생"},
+    {q:"양서형 생활사(물↔육상 전환)인가요?", tag:"양서형 생활사"},
+    {q:"날개가 있나요?", tag:"날개"}
+  ];
+  var host = document.getElementById("key-steps");
+  host.innerHTML="";
+  qs.forEach(function(x){
+    var label = document.createElement("label"); label.className="chip";
+    var cb = document.createElement("input"); cb.type="checkbox"; cb.setAttribute("data-tag", x.tag);
+    var sp = document.createElement("span"); sp.textContent = x.q;
+    label.appendChild(cb); label.appendChild(sp); host.appendChild(label);
+    cb.addEventListener("change", applyKeyFilter);
+  });
+  drawKeyResults(DATA);
+}
+
+function applyKeyFilter(){
+  var cbs = Array.prototype.slice.call(document.querySelectorAll("#key-steps input[type=checkbox]:checked"));
+  var tags = cbs.map(function(cb){ return cb.getAttribute("data-tag"); });
+  var result = DATA.filter(function(it){
+    return tags.every(function(t){ return it.tags.indexOf(t)>-1; });
+  });
+  drawKeyResults(result);
+}
+
+function drawKeyResults(arr){
+  var host = document.getElementById("key-results"); host.innerHTML="";
+  arr.forEach(function(it){
+    var card = document.createElement("div"); card.className="item";
+    var nm = document.createElement("div"); nm.className="nm"; nm.textContent = it.name_ko + " ("+it.name_en+")";
+    var lt = document.createElement("div"); lt.className="latin"; lt.textContent = it.genus+" "+it.species;
+    var tip = document.createElement("div"); tip.className="tip"; tip.textContent = it.desc;
+    card.appendChild(nm); card.appendChild(lt); card.appendChild(tip);
+    card.addEventListener("click", function(){ showTaxonomy(it); document.querySelector('[data-tab=\"explore\"]').click(); });
+    host.appendChild(card);
+  });
+}
+
+/* ---------- 객관식 퀴즈 ---------- */
+function setupQuizMCQ(){
+  var qEl = document.getElementById("quiz-q");
+  var choicesEl = document.getElementById("choices");
+  var nextBtn = document.getElementById("quiz-next");
+  var scoreEl = document.getElementById("quiz-score");
+  var feedbackEl = document.getElementById("quiz-feedback");
+
+  var qn = 0, correct = 0;
+  var current = null, answer = null, locked = false;
+
+  var CATS = ["어류","양서류","파충류","조류","포유류",
+              "곤충","거미류","다지류","갑각류","연체동물","극피동물","자포동물","해면동물",
+              "겉씨식물","속씨식물","양치식물","선태식물","균류"];
+
+  function pickGroup(it){
+    // 동물 - 척추/무척추 주요 분류
+    var order = ["어류","양서류","파충류","조류","포유류","곤충","거미류","다지류","갑각류","연체동물","극피동물","자포동물","해면동물"];
+    for(var i=0;i<order.length;i++){ if(it.tags.includes(order[i])) return order[i]; }
+    // 식물 - 주요 분류
+    var plants = ["겉씨식물","양치식물","선태식물","속씨식물"];
+    for(var j=0;j<plants.length;j++){ if(it.tags.includes(plants[j])) return plants[j]; }
+    // 균류
+    if(it.kingdom==="Fungi") return "균류";
+    return null;
+  }
+
+  function shuffle(arr){
+    for(var i=arr.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var t = arr[i]; arr[i]=arr[j]; arr[j]=t;
+    }
+    return arr;
+  }
+
+  function renderQuestion(){
+    feedbackEl.textContent = "";
+    locked = false;
+    choicesEl.innerHTML = "";
+
+    // 유효한 그룹을 가진 항목만 사용
+    do { current = DATA[Math.floor(Math.random()*DATA.length)]; answer = pickGroup(current); } while(!answer);
+
+    qn++;
+    qEl.textContent = "Q. “" + current.name_ko + "”와 같은 생물은? (예: 송사리 → 어류)";
+    scoreEl.textContent = qn+"문제 중 "+correct+"개 정답";
+
+    // 보기 구성: 정답 + 오답 3개
+    var wrongPool = CATS.filter(function(c){ return c!==answer; });
+    var options = [answer];
+    while(options.length<4){
+      var candidate = wrongPool[Math.floor(Math.random()*wrongPool.length)];
+      if(options.indexOf(candidate)===-1) options.push(candidate);
+    }
+    shuffle(options);
+
+    // 보기 렌더
+    options.forEach(function(opt, idx){
+      var btn = document.createElement("button");
+      btn.className = "choice";
+      btn.setAttribute("data-val", opt);
+      btn.innerHTML = '<span class="num">'+(idx+1)+'번</span><span>'+opt+'</span>';
+      btn.addEventListener("click", function(){
+        if(locked) return;
+        locked = true;
+        var val = this.getAttribute("data-val");
+        if(val===answer){
+          this.classList.add("correct");
+          feedbackEl.textContent = "정답입니다! ("+answer+")";
+          correct++;
+        }else{
+          this.classList.add("wrong");
+          // 정답 표시
+          Array.prototype.forEach.call(choicesEl.querySelectorAll(".choice"), function(c){
+            if(c.getAttribute("data-val")===answer){ c.classList.add("correct"); }
+            c.setAttribute("aria-disabled","true");
+          });
+          feedbackEl.textContent = "아쉬워요. 정답은 “"+answer+"”입니다.";
+        }
+        scoreEl.textContent = qn+"문제 중 "+correct+"개 정답";
+      });
+      choicesEl.appendChild(btn);
+    });
+  }
+
+  nextBtn.addEventListener("click", function(){ renderQuestion(); });
+  // 시작 시 1문제 바로 출제
+  renderQuestion();
+}
+</script>
+</body>
+</html>
+"""
+path = "/mnt/data/생물분류체계_시뮬레이터_확장판_v4_60종_객관식퀴즈.html"
+with open(path, "w", encoding="utf-8") as f:
+    f.write(content)
+path
